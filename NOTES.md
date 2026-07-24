@@ -91,14 +91,25 @@ runnable together with `npm run a11y`:
   surfaced as chips on the feelings home, never persisted (cleared on reload).
   Verified end-to-end in headless Chromium incl. a gibberish control and a
   reload-clears-recents control. Idea menu lives in the plan file from that session.
+- **2026-07 — v0.4.0 shipped (CAPABILITY), Tier-2 depth + bridge:** promoted to
+  production. Bundled: (1) **Body→Feelings bridge** (Tier 3) — optional path button
+  after a check-in → `/feelings`, shown only once a signal is marked, makes NO
+  body→emotion claim (interoception `index.js` `summarize()`). (2) **Leaf guidance**
+  — all 84 landing words now carry a "points to · one option" panel via a
+  label-keyed `LEAF_GUIDANCE` map merged at flatten time in `build-dataset.mjs`,
+  with a build-time coverage guard (every leaf must have it, no dangling keys);
+  **dataset → v3**. (3) **Body recognition lines** — `feels` on each need-state in
+  `signals.json` (→ v2), rendered under each need. (4) Copy: dropped "take it or
+  leave it" (read as dismissive) → "There if it helps." (5) **Outside-in fix** — the
+  cluster summary category is now a button opening the core's page (was dead plain
+  text). Voice for all guidance: non-clinical, non-moralizing, optional; special
+  care on Ashamed/Hopeless/Numb/Empty. Verified in headless Chromium.
 
 ## Roadmap / open loops
-Idea menu (from the "increasingly useful" session) — Tier 1 shipped; remaining:
-- **Tier 2 — deepen payoff:** gentle "one option" guidance for the 84 leaf words
-  (they only have a definition today); recognition lines for the body signals.
-- **Tier 3 — connect the tools:** Body→Feelings bridge (after a check-in, offer to
-  name the feeling); "Help me say it" (turn a named feeling into a shareable
-  sentence). Most distinctive; needs Noah's taste on copy/placement.
+Idea menu (from the "increasingly useful" session) — Tiers 1 & 2 shipped, plus the
+Tier-3 Body→Feelings bridge. Remaining:
+- **Tier 3 — "Help me say it":** turn a named feeling into a plain, editable
+  sentence you could show or read aloud. Most distinctive; needs Noah's taste.
 - **Tier 4 — lower the barrier:** calm skippable first-run; on-device read-aloud
   (needs device verification); quiet non-nagging export-health note.
 - **Screen-reader passes:** VoiceOver (iPad/iPhone) + NVDA — needs Noah's hardware.
