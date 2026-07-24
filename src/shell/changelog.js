@@ -8,6 +8,7 @@ export const CHANGELOG = [
     notes: [
       'Every landing word now has an optional, gentle note — what the feeling often points to, and one small thing you might do — tucked behind a tap, never in the way. A note to sit with, not advice.',
       'The body check-in now says what each signal can feel like, so it’s easier to recognise what you’re noticing.',
+      'In “pick the words that fit”, the summary category now opens that feeling’s own page — so there’s somewhere to go after tracing inward, just like the words themselves.',
     ],
   },
   {

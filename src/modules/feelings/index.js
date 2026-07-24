@@ -371,10 +371,18 @@ function outsideIn() {
       el('div', { class: 'clusters' }, rows.map((row) => {
         const pct = Math.round((row.words.length / total) * 100);
         return el('div', { class: 'cluster', style: `--core: var(--core-${row.core.id})` }, [
-          el('div', { class: 'cluster-head' }, [
+          // The category is a doorway too: it opens the core feeling's own page —
+          // its definition, the words it branches into, and its guidance — so
+          // there's a useful next step after seeing where the words point.
+          el('button', {
+            class: 'cluster-head', type: 'button',
+            'aria-label': `Explore ${row.core.label} — ${row.words.length} of ${total} of your words`,
+            onclick: () => go(`/n/${row.core.id}`),
+          }, [
             el('span', { class: 'glyph', 'aria-hidden': 'true' }, meta.glyphs[row.core.id]),
             el('span', { class: 'cluster-name' }, row.core.label),
             el('span', { class: 'cluster-count' }, `${row.words.length} of ${total}`),
+            el('span', { class: 'more', 'aria-hidden': 'true' }, '›'),
           ]),
           el('div', { class: 'cluster-bar', 'aria-hidden': 'true' },
             el('span', { style: `width:${pct}%` })),

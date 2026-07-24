@@ -382,10 +382,17 @@ header.masthead {
   border-radius: var(--radius); background: var(--surface);
   padding: 0.7rem 0.9rem; margin-bottom: 0.6rem; display: grid; gap: 0.5rem;
 }
-.cluster-head { display: flex; align-items: center; gap: 0.5rem; }
+.cluster-head {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%;
+  min-height: var(--tap); padding: 0.25rem 0.4rem; margin: -0.25rem -0.4rem 0;
+  border: 0; background: none; color: var(--ink); font: inherit; text-align: left;
+  cursor: pointer; border-radius: var(--radius);
+}
+.cluster-head:hover { background: var(--surface-2); }
 .cluster-head .glyph { font-size: 1.1rem; }
 .cluster-name { font-weight: 600; }
 .cluster-count { margin-left: auto; color: var(--ink-soft); font-size: 0.9rem; }
+.cluster-head .more { color: var(--ink-soft); font-size: 1.2rem; line-height: 1; }
 .cluster-bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
 .cluster-bar > span { display: block; height: 100%; background: var(--core, var(--accent)); }
 
