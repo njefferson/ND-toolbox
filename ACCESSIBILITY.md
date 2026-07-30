@@ -231,8 +231,11 @@ Format: `[release] — area — finding — status`. Append new rows at the top.
   **4.73:1** (mono-dark, primary text on the checked fill); tightest rail is
   **3.56:1**. Independently re-graded by the hub's own `palette-check.mjs`, which
   reports all 16 palettes clearing every hard floor.
-- **[0.5.0] — Screen readers — VoiceOver (iPad/iPhone) and NVDA. — NEEDS NOAH'S
-  HANDS.** Unchanged: no runner can verify this.
+- **[0.5.0] — Screen readers — VoiceOver on iPad: IN PROGRESS (Noah, 2026-07-30),
+  element by element against the staging build. NVDA: NOT TESTABLE — it is
+  Windows-only and Noah has an iPad only. Recorded as UNTESTED rather than
+  substituting VoiceOver on another platform and calling it covered (Doctrine §5:
+  a gate that always passes reads as coverage).** No runner can verify either.
 
 - **[0.2.0] — Custom checks — focus lands on the view heading after navigation, an
   aria-live region is present, and no route overflows horizontally at 320px, across
