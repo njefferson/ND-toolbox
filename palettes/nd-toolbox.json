@@ -1,0 +1,64 @@
+{
+  "_readme": "ND Toolbox (nd-toolbox.pages.dev) mapped onto the PALETTES.md §1 roles. Run: node palette-check.mjs palettes/nd-toolbox.json",
+
+  "_roles": {
+    "page": "--bg",
+    "pageAlt": "none — the body background is a flat var(--bg), there is no gradient anywhere in the app",
+    "surfaces": "[--surface, --surface-2]. --surface is the card/input/button fill; --surface-2 is its hover AND selected state (.core-card:hover, .path-btn:hover, .check-item:has(input:checked), .set-radio:has(input:checked)) plus the .cluster-bar track. It is a STATE, not a second elevation — see the note on `kind` below.",
+    "rail": "--line. Load-bearing, not decoration: it is the 1px border on every card, chip, input, segmented button, radio and checkbox, and with a light-theme page→surface fill separation of ~1.06:1 it is the ONLY thing telling a card from the page.",
+    "hairline": "none — the app has no separate decorative line token. .tray's border-top uses --line too.",
+    "text": "[--ink, --ink-soft]. Two steps, not three; there is no tertiary.",
+    "accents": "{ primary: --accent }. --accent is real text (.crumb breadcrumb links are underlined --accent) so the text floor genuinely governs it. --focus is deliberately NOT listed: it is only ever an outline (`:focus-visible { outline: 3px solid var(--focus) }`) and never text, so checking it at the 4.6 text floor would be the rule over-applied (PALETTES.md §7). It is gated as a ring at 3:1 by the app's own scripts/check-contrast.mjs.",
+    "coresNotListed": "The six --core-* hues are not accents here. They paint 3-8px category bands, wheel wedges and the cluster bar, never text. Meaning is always carried by the adjacent label + glyph (Doctrine §4), so they are gated in the app's own scripts/check-contrast.mjs as graphical objects plus a CVD report, not through the text floor.",
+    "kind": "Declared \"app\" because ND Toolbox is an app with a surface ladder, not a hub tile page. NOTE the mismatch this exposes in the instrument: `kind` currently selects BOTH the app shape and the ladder semantics, and ND Toolbox's two surfaces are a STATE ladder (rest + hover/selected), not an elevation ladder (rest/raised/pressed). The monotonic-away-from-page rule is the wrong rule for a state ladder (PALETTES.md §7, last-but-one bullet). Measured under \"app\" here anyway, deliberately, so the finding is visible rather than hidden by choosing the flattering label."
+  },
+
+  "light": {
+    "kind": "app",
+    "page": "#F5F1E8",
+    "surfaces": ["#FFFFFF", "#EFEADD"],
+    "rail": "#7E7A72",
+    "text": ["#23262B", "#55595F"],
+    "accents": { "primary": "#3A6890" }
+  },
+  "dark": {
+    "kind": "app",
+    "page": "#23262B",
+    "surfaces": ["#2C3037", "#333841"],
+    "rail": "#8A8E93",
+    "text": ["#ECEEF1", "#AEB4BD"],
+    "accents": { "primary": "#8FB6DC" }
+  },
+  "mono": {
+    "kind": "app",
+    "page": "#F3F3F3",
+    "surfaces": ["#FFFFFF", "#E8E8E8"],
+    "rail": "#787878",
+    "text": ["#1C1C1C", "#55595F"],
+    "accents": { "primary": "#333333" }
+  },
+  "light + high-contrast": {
+    "kind": "app",
+    "page": "#FFFFFF",
+    "surfaces": ["#FFFFFF", "#EFEADD"],
+    "rail": "#000000",
+    "text": ["#000000", "#1a1a1a"],
+    "accents": { "primary": "#3A6890" }
+  },
+  "dark + high-contrast": {
+    "kind": "app",
+    "page": "#000000",
+    "surfaces": ["#000000", "#333841"],
+    "rail": "#FFFFFF",
+    "text": ["#FFFFFF", "#EDEDED"],
+    "accents": { "primary": "#8FB6DC" }
+  },
+  "mono + high-contrast": {
+    "kind": "app",
+    "page": "#FFFFFF",
+    "surfaces": ["#FFFFFF", "#E8E8E8"],
+    "rail": "#000000",
+    "text": ["#000000", "#1a1a1a"],
+    "accents": { "primary": "#333333" }
+  }
+}

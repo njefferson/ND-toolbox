@@ -1,0 +1,254 @@
+// Palette-spec verifier — proves the role spec matches what the BROWSER resolves.
+//
+// The hub's palette-check.mjs (PALETTES.md) grades a palette described in ROLES.
+// That grade is only worth the spec it was handed: a mistyped hex or a
+// mis-reasoned cascade produces a confident, precise, wrong answer. This script
+// closes that gap by booting the built app in every theme, asking Chromium what
+// each token actually resolved to, and diffing against the spec.
+//
+// Two measurement traps from PALETTES.md §7 are deliberately designed around:
+//
+//   - "String-comparing colours fails silently." getComputedStyle on an
+//     unregistered custom property hands back the AUTHORED token stream
+//     ("#F5F1E8"), not a resolution — comparing those strings would pass a spec
+//     the browser never agreed with. We paint each token onto a probe element
+//     and read `color` back as rgb(), then compare NUMERICALLY.
+//   - "Computed style reports a gradient page as transparent." The page colour is
+//     additionally read as a real PIXEL off a screenshot, so the backdrop is
+//     measured rather than inferred.
+//
+// Run: npm run a11y:palette   (needs `npm run build` first)
+
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join, extname, normalize } from 'node:path';
+import { chromium } from 'playwright-core';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '..');
+const DIST = join(ROOT, 'dist');
+const SPEC = join(ROOT, 'palettes', 'nd-toolbox.json');
+
+if (!existsSync(DIST)) {
+  console.error('No dist/ — run `npm run build` first.');
+  process.exit(1);
+}
+
+function resolveChrome() {
+  if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
+  const known = [
+    '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+    '/opt/pw-browsers/chromium_headless_shell-1194/chrome-linux/headless_shell',
+  ];
+  for (const p of known) if (existsSync(p)) return p;
+  try {
+    const p = chromium.executablePath();
+    if (p && existsSync(p)) return p;
+  } catch { /* no registered browser; fall through to the default */ }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// The role → token map. This is the ONLY place the app's token names meet the
+// hub's role vocabulary; PALETTES.md §1 is the contract it implements.
+// ---------------------------------------------------------------------------
+const ROLE_TOKENS = {
+  page: ['--bg'],
+  surfaces: ['--surface', '--surface-2', '--surface-3'],
+  rail: ['--line'],
+  text: ['--ink', '--ink-soft', '--ink-faint'],
+  accents: { primary: '--accent' },
+};
+
+// Spec name → the settings the shell needs to reach that theme.
+const THEME_SETTINGS = {
+  'light': { theme: 'light', contrast: 'normal' },
+  'dark': { theme: 'dark', contrast: 'normal' },
+  'mono': { theme: 'mono', contrast: 'normal' },
+  'light + high-contrast': { theme: 'light', contrast: 'high' },
+  'dark + high-contrast': { theme: 'dark', contrast: 'high' },
+  'mono + high-contrast': { theme: 'mono', contrast: 'high' },
+};
+
+const SETTINGS_KEY = 'nd-toolbox:settings:v1';
+
+/* ---------- colour parsing (numeric, never string comparison) ---------- */
+function parseAny(s) {
+  const t = String(s).trim();
+  if (t.startsWith('#')) {
+    const h = t.slice(1);
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  }
+  const n = (t.match(/[\d.]+/g) || []).map(Number);
+  if (n.length < 3) return null;
+  // An rgba() token has no colour of its own until it is composited; this app
+  // declares no translucent palette tokens, so an alpha here is a spec error.
+  if (n.length > 3 && n[3] < 1) return null;
+  return n.slice(0, 3);
+}
+const same = (a, b) => a && b && a.every((v, i) => Math.abs(v - b[i]) <= 1);
+const fmt = (c) => (c ? `rgb(${c.map((v) => Math.round(v)).join(',')})` : 'unresolvable');
+
+/* ---------- static file server for dist/ ---------- */
+const MIME = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.map': 'application/json', '.woff2': 'font/woff2',
+};
+const server = createServer(async (req, res) => {
+  try {
+    const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+    let rel = normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
+    if (rel === '/' || rel === '\\') rel = '/index.html';
+    let file = join(DIST, rel);
+    if ((await stat(file).catch(() => null))?.isDirectory()) file = join(file, 'index.html');
+    if (!existsSync(file)) file = join(DIST, 'index.html');
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    res.writeHead(500); res.end('server error');
+  }
+});
+const port = await new Promise((r) => server.listen(0, '127.0.0.1', () => r(server.address().port)));
+const origin = `http://127.0.0.1:${port}`;
+
+/* ---------- run ---------- */
+const spec = JSON.parse(await readFile(SPEC, 'utf8'));
+const browser = await chromium.launch(
+  resolveChrome() ? { executablePath: resolveChrome() } : {});
+const problems = [];
+let compared = 0;
+
+// Every spec palette must have a route to reach it, and every reachable theme
+// must be in the spec. A silently skipped theme is the failure mode the hub's
+// a11y-gate.mjs calls "a registry that fails loudly" (Doctrine §4).
+const specNames = Object.keys(spec).filter((k) => !k.startsWith('_'));
+for (const n of specNames) {
+  if (!THEME_SETTINGS[n]) problems.push(`spec declares palette "${n}" with no way to reach it in the app`);
+}
+for (const n of Object.keys(THEME_SETTINGS)) {
+  if (!specNames.includes(n)) problems.push(`the app can reach theme "${n}" but the spec never declares it`);
+}
+
+try {
+  for (const name of specNames) {
+    const settings = THEME_SETTINGS[name];
+    if (!settings) continue;
+    const p = spec[name];
+    const context = await browser.newContext({ viewport: { width: 900, height: 700 } });
+    const page = await context.newPage();
+    await page.addInitScript(([k, v]) => {
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+    }, [SETTINGS_KEY, settings]);
+    await page.goto(`${origin}/#/`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-focus], main', { timeout: 5000 }).catch(() => {});
+
+    // Ask the BROWSER what each token resolves to, by painting it and reading
+    // `color` back — never by string-comparing the authored custom property.
+    const resolved = await page.evaluate((tokens) => {
+      const probe = document.createElement('span');
+      probe.style.position = 'absolute';
+      probe.style.opacity = '0';
+      probe.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(probe);
+      const out = {};
+      for (const t of tokens) {
+        probe.style.color = '';
+        probe.style.color = `var(${t})`;
+        const c = getComputedStyle(probe).color;
+        // An undeclared token leaves color at its inherited value; mark it absent
+        // by checking the property actually exists on the root.
+        const declared = getComputedStyle(document.documentElement)
+          .getPropertyValue(t).trim() !== '';
+        out[t] = declared ? c : null;
+      }
+      probe.remove();
+      return out;
+    }, [...new Set([
+      ...ROLE_TOKENS.page, ...ROLE_TOKENS.surfaces, ...ROLE_TOKENS.rail,
+      ...ROLE_TOKENS.text, ...Object.values(ROLE_TOKENS.accents),
+    ])]);
+
+    // The page colour again, as a real pixel — closes the "computed style
+    // reports a gradient page as transparent" trap.
+    const shot = await page.screenshot({ clip: { x: 2, y: 2, width: 4, height: 4 } });
+    const pixel = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + b64;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      const d = x.getImageData(1, 1, 1, 1).data;
+      return [d[0], d[1], d[2]];
+    }, shot.toString('base64'));
+
+    const check = (label, specValue, tokenName) => {
+      const want = parseAny(specValue);
+      const got = parseAny(resolved[tokenName] ?? '');
+      compared++;
+      if (!want) { problems.push(`${name}: spec ${label} "${specValue}" is not an opaque colour`); return; }
+      if (!got) { problems.push(`${name}: ${label} — token ${tokenName} is not declared in the browser`); return; }
+      if (!same(want, got)) {
+        problems.push(`${name}: ${label} spec says ${fmt(want)} (${specValue}) but ${tokenName} resolves to ${fmt(got)}`);
+      }
+    };
+
+    check('page', p.page, ROLE_TOKENS.page[0]);
+    (p.surfaces || []).forEach((s, i) => {
+      const tok = ROLE_TOKENS.surfaces[i];
+      if (!tok) { problems.push(`${name}: spec declares surface ${i + 1} with no token mapped to it`); return; }
+      check(`surface ${i + 1}`, s, tok);
+    });
+    // A token the app declares but the spec never lists is uncovered surface.
+    ROLE_TOKENS.surfaces.forEach((tok, i) => {
+      if (resolved[tok] && !(p.surfaces || [])[i]) {
+        problems.push(`${name}: the app declares ${tok} but the spec lists no surface ${i + 1} — uncovered fill`);
+      }
+    });
+    if (p.rail) check('rail', p.rail, ROLE_TOKENS.rail[0]);
+    (p.text || []).forEach((t, i) => {
+      const tok = ROLE_TOKENS.text[i];
+      if (!tok) { problems.push(`${name}: spec declares text ${i + 1} with no token mapped to it`); return; }
+      check(`text ${i + 1}`, t, tok);
+    });
+    ROLE_TOKENS.text.forEach((tok, i) => {
+      if (resolved[tok] && !(p.text || [])[i]) {
+        problems.push(`${name}: the app declares ${tok} but the spec lists no text ${i + 1} — uncovered text token`);
+      }
+    });
+    for (const [role, tok] of Object.entries(ROLE_TOKENS.accents)) {
+      if (p.accents?.[role]) check(`accent ${role}`, p.accents[role], tok);
+    }
+
+    // Pixel cross-check of the page.
+    const wantPage = parseAny(p.page);
+    compared++;
+    if (!same(wantPage, pixel)) {
+      problems.push(`${name}: page PIXEL reads ${fmt(pixel)} but the spec says ${fmt(wantPage)} (${p.page})`);
+    }
+
+    console.log(`  ${problems.length ? ' ' : '✓'} ${name.padEnd(22)} page ${fmt(pixel)}`
+      + `  surfaces ${(p.surfaces || []).map((_, i) => fmt(parseAny(resolved[ROLE_TOKENS.surfaces[i]] ?? ''))).join(' ')}`);
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+
+console.log('');
+if (problems.length) {
+  console.error(`  Spec/browser disagreements (${problems.length}):`);
+  for (const p of problems) console.error(`    ✗ ${p}`);
+  console.error(`\nFAIL — palettes/nd-toolbox.json does not describe what the browser renders.`
+    + `\n       Fix the spec (or the CSS) before trusting any palette-check.mjs grade built on it.`);
+  process.exit(1);
+}
+console.log(`PASS — ${compared} role values across ${specNames.length} themes match what Chromium resolves.`);

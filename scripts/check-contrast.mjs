@@ -47,8 +47,8 @@ function contrast(a, b) {
 // ---------------------------------------------------------------------------
 const BASE = {
   bg: '#F5F1E8', surface: '#FFFFFF', 'surface-2': '#EFEADD',
-  ink: '#23262B', 'ink-soft': '#55595F', line: '#D9D2C4',
-  accent: '#3E6E97', focus: '#1B65C4',
+  ink: '#23262B', 'ink-soft': '#55595F', line: '#7E7A72',
+  accent: '#3A6890', focus: '#1B65C4',
 };
 const merge = (...objs) => Object.assign({}, ...objs);
 
@@ -56,12 +56,12 @@ const PALETTES = {
   'light': BASE,
   'dark': merge(BASE, {
     bg: '#23262B', surface: '#2C3037', 'surface-2': '#333841',
-    ink: '#ECEEF1', 'ink-soft': '#AEB4BD', line: '#3C424B',
+    ink: '#ECEEF1', 'ink-soft': '#AEB4BD', line: '#8A8E93',
     accent: '#8FB6DC', focus: '#8FB6DC',
   }),
   'mono': merge(BASE, {
     bg: '#F3F3F3', surface: '#FFFFFF', 'surface-2': '#E8E8E8',
-    ink: '#1C1C1C', 'ink-soft': '#55595F', line: '#CFCFCF',
+    ink: '#1C1C1C', 'ink-soft': '#55595F', line: '#787878',
     accent: '#333333', focus: '#000000',
   }),
   // data-contrast='high' (light-based selector) overrides these tokens; accent
@@ -92,9 +92,16 @@ const PALETTES = {
 //   nonText   → 3.0:1 (WCAG 1.4.11, focus rings & active component borders)
 // fg/bg are token names resolved within each palette above.
 // ---------------------------------------------------------------------------
-const TEXT = 4.5;
+// Family floors (hub PALETTES.md §2), not the bare WCAG numbers:
+//   TEXT 4.6, not AA's 4.5 — a value specced AT the line drifts under it the
+//     first time a neighbouring token moves. This app shipped --accent at
+//     exactly 4.50 on --surface-2 and the old 4.5 threshold called it a pass.
+//   RAIL 3.4, not 1.4.11's 3.0 — a 1px edge renders ~0.15 below its arithmetic
+//     because of antialiasing. Measured by the family, not assumed.
+const TEXT = 4.6;
 const LARGE = 3.0;
 const NONTEXT = 3.0;
+const RAIL = 3.4;
 
 const PAIRS = [
   // Body + card text.
@@ -109,11 +116,23 @@ const PAIRS = [
   { fg: 'accent', bg: 'bg', min: TEXT, note: 'accent link text (breadcrumbs) on page' },
   // Inverse: primary/bar/toggle/seg active buttons paint --bg text on --accent.
   { fg: 'bg', bg: 'accent', min: TEXT, note: 'button label (--bg) on --accent fill' },
+  // Accent also lands as text on a card and on the hover/selected fill; it is
+  // additionally the border of a checked radio/checkbox, so it owes both floors.
+  { fg: 'accent', bg: 'surface', min: TEXT, note: 'accent link text / active border on cards' },
+  { fg: 'accent', bg: 'surface-2', min: TEXT, note: 'accent link text / active border on hover / selected' },
   // Focus ring must be visible against the surfaces it draws on (non-text UI).
   { fg: 'focus', bg: 'bg', min: NONTEXT, note: 'focus ring on page' },
   { fg: 'focus', bg: 'surface', min: NONTEXT, note: 'focus ring on cards' },
-  // Active-component border (checked radios/checkboxes, active toggles).
-  { fg: 'accent', bg: 'surface', min: NONTEXT, note: 'active component border on cards' },
+  { fg: 'focus', bg: 'surface-2', min: NONTEXT, note: 'focus ring on hover / selected surface' },
+  // THE RAIL (WCAG 1.4.11). --line is the 1px border on every card, chip, input,
+  // segmented button, radio and checkbox. Page→surface fill separation is only
+  // ~1.13:1, so this border is not decoration — it is the only thing telling a
+  // control from the page, which by PALETTES.md §1 makes it a rail whatever it
+  // is named. It was absent from this gate entirely until 2026-07-30, which is
+  // how it shipped at 1.16–1.56:1 through two accessibility audits.
+  { fg: 'line', bg: 'bg', min: RAIL, note: 'control edge against the page' },
+  { fg: 'line', bg: 'surface', min: RAIL, note: 'control edge against the card fill' },
+  { fg: 'line', bg: 'surface-2', min: RAIL, note: 'control edge against hover / selected' },
 ];
 
 // ---------------------------------------------------------------------------

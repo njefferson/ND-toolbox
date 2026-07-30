@@ -158,15 +158,24 @@ header.masthead {
 .toggle-btn:not(.active):hover { background: var(--surface-2); }
 
 /* Radial wheel */
-.wheel { width: 100%; max-width: 400px; height: auto; margin: 0.6rem auto; display: block; touch-action: manipulation; }
+/* max-width in rem, not px, so the wheel grows with the reader's text-size
+   preference the way the list view does (Doctrine §4 — page zoom is not the
+   same thing as the preference a low-vision reader has actually set). */
+.wheel { width: 100%; max-width: 25rem; height: auto; margin: 0.6rem auto; display: block; touch-action: manipulation; }
 .wheel-seg { cursor: pointer; }
 .wheel-seg path { transition: filter 0.12s; }
 .wheel-seg:hover path { filter: brightness(0.95); }
 .wheel-seg:focus-visible { outline: none; }
 .wheel-seg:focus-visible path { stroke: var(--focus); stroke-width: 5; }
+/* A wedge label sits on a --core hue, and dark ink on those hues runs 2.64:1 at
+   worst — below the text floor. `paint-order: stroke` paints the stroke UNDER
+   the fill, so an OPAQUE halo is a real background: the pair becomes --ink on
+   --surface, which the contrast gate already covers, in every theme. The old
+   rule used a hardcoded #23262B over a translucent white halo — it neither
+   themed nor resolved to a background anything could compute. */
 .wheel-label {
-  font: 600 15px system-ui, sans-serif; fill: #23262B; pointer-events: none;
-  paint-order: stroke; stroke: rgba(255, 255, 255, 0.85); stroke-width: 2.4px;
+  font: 600 15px system-ui, sans-serif; fill: var(--ink); pointer-events: none;
+  paint-order: stroke; stroke: var(--surface); stroke-width: 3.5px;
 }
 .wheel-hub { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
 .wheel-center { cursor: default; }
@@ -393,7 +402,14 @@ header.masthead {
 .cluster-name { font-weight: 600; }
 .cluster-count { margin-left: auto; color: var(--ink-soft); font-size: 0.9rem; }
 .cluster-head .more { color: var(--ink-soft); font-size: 1.2rem; line-height: 1; }
-.cluster-bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+/* The fill runs 2.05:1 against its own track at worst, so the track carries a
+   rail-strength border: the bar's extent stays identifiable even where the hue
+   does not separate from it. The proportion is also stated as text in
+   .cluster-count — the bar never carries it alone (Doctrine §4). */
+.cluster-bar {
+  height: 8px; background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 999px; overflow: hidden;
+}
 .cluster-bar > span { display: block; height: 100%; background: var(--core, var(--accent)); }
 
 /* Settings */
