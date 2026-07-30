@@ -27,14 +27,30 @@ function hexToRgb(hex) {
   const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
   return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
 }
-function relLuminance(hex) {
-  const [r, g, b] = hexToRgb(hex).map((c) =>
+// Accepts "#rrggbb" and "rgba(r,g,b,a)". Three of the four palette families use
+// a TRANSLUCENT rail, which is the right shape for the job — it composites
+// against whatever fill it happens to edge instead of being tuned for one of
+// them. It also means the rail has no colour of its own until you name the
+// backdrop, so it is resolved per pair rather than once.
+function parseColor(value) {
+  const t = String(value).trim();
+  if (t.startsWith('#')) return { rgb: hexToRgb(t), alpha: 1 };
+  const n = (t.match(/[\d.]+/g) || []).map(Number);
+  if (n.length < 3) throw new Error(`unparseable colour: ${t}`);
+  return { rgb: n.slice(0, 3).map((v) => v / 255), alpha: n.length > 3 ? n[3] : 1 };
+}
+const over = (fg, bg) => (fg.alpha >= 1 ? fg.rgb
+  : fg.rgb.map((v, i) => v * fg.alpha + bg.rgb[i] * (1 - fg.alpha)));
+function relLuminance(rgb) {
+  const [r, g, b] = rgb.map((c) =>
     (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 function contrast(a, b) {
-  const la = relLuminance(a);
-  const lb = relLuminance(b);
+  const bg = parseColor(b);
+  if (bg.alpha < 1) throw new Error(`a background may not be translucent: ${b}`);
+  const la = relLuminance(over(parseColor(a), bg));
+  const lb = relLuminance(bg.rgb);
   const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
   return (hi + 0.05) / (lo + 0.05);
 }
@@ -87,6 +103,13 @@ const PAIRS = [
   { fg: 'line', bg: 'bg', min: RAIL, note: 'control edge against the page' },
   { fg: 'line', bg: 'surface', min: RAIL, note: 'control edge against the card fill' },
   { fg: 'line', bg: 'surface-2', min: RAIL, note: 'control edge against hover / selected' },
+  { fg: 'line', bg: 'surface-3', min: RAIL, note: 'control edge against the checked fill' },
+  // The checked/pressed fill is a real background too — text, muted text and the
+  // accent all land on it (a ticked word in the outside-in grid, a chosen radio).
+  { fg: 'ink', bg: 'surface-3', min: TEXT, note: 'text on the checked fill' },
+  { fg: 'ink-soft', bg: 'surface-3', min: TEXT, note: 'muted text on the checked fill' },
+  { fg: 'accent', bg: 'surface-3', min: TEXT, note: 'accent text / active border on the checked fill' },
+  { fg: 'focus', bg: 'surface-3', min: NONTEXT, note: 'focus ring on the checked fill' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -96,11 +119,17 @@ const PAIRS = [
 // A gate should say what is wrong, not merely refuse to finish.
 // ---------------------------------------------------------------------------
 const failures = [];
-const HEX = /^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$/;
+const OPAQUE = /^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$/;
+const TRANSLUCENT_OK = new Set(['line', 'hairline']);
 for (const [mode, palette] of Object.entries(PALETTES)) {
   for (const [token, value] of Object.entries(palette)) {
-    if (typeof value !== 'string' || !HEX.test(value)) {
-      console.error(`  ✗ palette "${mode}" token --${token} is not a hex colour: ${JSON.stringify(value)}`);
+    let ok = typeof value === 'string' && OPAQUE.test(value);
+    if (!ok && TRANSLUCENT_OK.has(token)) {
+      try { parseColor(value); ok = true; } catch { ok = false; }
+    }
+    if (!ok) {
+      console.error(`  ✗ palette "${mode}" token --${token} is not a usable colour: ${JSON.stringify(value)}`
+        + (TRANSLUCENT_OK.has(token) ? '' : ' (only the rail and hairline may be translucent — everything else is a backdrop for something)'));
       failures.push({ shape: true });
     }
   }
@@ -152,6 +181,12 @@ for (const r of rows) {
 //    omit a token and fall back to another palette's value.
 // ---------------------------------------------------------------------------
 const UNGATED = {
+  // The hairline is DECORATIVE by definition (PALETTES.md §1) and deliberately
+  // sits below the rail floor. It is only used on non-interactive container
+  // edges whose own fill already separates them from the page by >= 1.5:1, so it
+  // is never the only thing identifying anything. scripts/audit-a11y.mjs asserts
+  // that separation rather than trusting this sentence.
+  hairline: 'decorative container edge, never a control boundary; the container fill carries the separation',
   'core-joyful': 'decorative category hue — band/wedge/bar only, never text; meaning rides on the adjacent label and glyph (Doctrine §4)',
   'core-powerful': 'as above',
   'core-peaceful': 'as above',

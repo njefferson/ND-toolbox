@@ -3,6 +3,21 @@
 // Keep entries in plain, non-technical language.
 export const CHANGELOG = [
   {
+    version: '0.5.0',
+    title: 'Colours you can choose, and edges you can see',
+    notes: [
+      'Four colour sets to pick from in Settings — Instrument, Paper, Calm monochrome and Soft — each described in words, not just shown as a swatch. Light or dark is now a separate choice, so you can have either one with any of them.',
+      'Calm monochrome finally has a dark version. It used to be light-only, because choosing it meant giving up the light/dark choice. If you had it on, it stays on.',
+      'Cards, buttons and text fields now stand out from the page properly instead of relying on a border almost too faint to see.',
+      'Bigger, easier targets: the Home button, the breadcrumb links, the List/Wheel switch, the word chips and every button in the body check-in were all smaller than they should have been.',
+      '“Start over” in the body check-in no longer sits flush against the button next to it, so a slip is less likely to throw away your check-in.',
+      'Keyboard users: the focus outline no longer hides behind the bar at the bottom of the “pick the words that fit” screen when text is enlarged.',
+      'Words on the wheel stay readable on every segment, in every colour set.',
+      'The browser’s top bar now matches the colours you are actually using, and follows along when your device switches between light and dark.',
+      'The wheel now grows with your text-size setting.',
+    ],
+  },
+  {
     version: '0.4.0',
     title: 'A little more to sit with',
     notes: [

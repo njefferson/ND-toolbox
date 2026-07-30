@@ -1,5 +1,14 @@
 @import './theme.css';
 
+/* TWO BORDER TOKENS, and the difference matters (hub PALETTES.md §1):
+     --line      LOAD-BEARING. The edge of something you press or type in, held
+                 to 3.4:1 against every fill it can sit on.
+     --hairline  DECORATIVE. The edge of a container that is already separated
+                 from the page by its own fill (>= 1.5:1). Deliberately below the
+                 rail floor; never the only thing identifying anything.
+   If a boundary is the only cue that something is a control, it is a --line no
+   matter what it is called. */
+
 * { box-sizing: border-box; }
 
 html {
@@ -29,6 +38,9 @@ body {
   top: 0;
   background: var(--surface);
   color: var(--ink);
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
   padding: 0.5rem 1rem;
   z-index: 10;
   border-radius: var(--radius);
@@ -39,6 +51,26 @@ body {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+/* The browser scrolls a control into view when Tab reaches it — and has no idea
+   a sticky tray is sitting over the bottom of the viewport. At 140% text the
+   first Tab on the outside-in grid landed on a checkbox whose focus ring was
+   drawn ENTIRELY behind the tray: present, correct, and invisible. Reserving the
+   tray's height makes the browser scroll far enough. In rem so it grows with the
+   reader's text-size preference, exactly as the tray does. */
+/* scroll-PADDING on the scrollport, not scroll-margin on the elements: margin
+   only changes WHERE the browser scrolls to once it has decided to scroll, and
+   here it decides not to — the control is technically inside the viewport, just
+   underneath the tray. Padding shrinks the region the browser counts as visible,
+   so it scrolls the control clear of the tray instead of leaving it buried. */
+:root {
+  scroll-padding-bottom: 7rem;
+  scroll-padding-top: 1rem;
+}
+a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex='-1']) {
+  scroll-margin-bottom: 7rem;
+  scroll-margin-top: 1rem;
 }
 
 /* Reduced motion: system preference OR the in-app toggle. */
@@ -73,7 +105,11 @@ header.masthead {
   border: 0; background: none; padding: 0; margin: 0; cursor: pointer;
   flex: none; line-height: 0; color: var(--ink);
 }
-.mast-home { width: 32px; height: 32px; }
+.mast-home {
+  width: var(--tap); height: var(--tap);
+  display: flex; align-items: center; justify-content: center; border-radius: 999px;
+}
+.mast-home:hover { background: var(--surface-2); }
 .mast-icon {
   width: var(--tap); height: var(--tap); font-size: 1.3rem; line-height: 1;
   display: flex; align-items: center; justify-content: center; border-radius: 999px;
@@ -89,7 +125,7 @@ header.masthead {
 .bars { max-width: 720px; margin: 0 auto; padding: 0 var(--gap, 1rem); }
 .bar {
   display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
-  background: var(--surface); border: 1px solid var(--line);
+  background: var(--surface); border: 1px solid var(--hairline);
   border-left: 6px solid var(--accent); border-radius: var(--radius);
   padding: 0.6rem 0.8rem; margin-top: 0.6rem;
 }
@@ -122,7 +158,7 @@ header.masthead {
 
 /* Logging + history */
 .log-section {
-  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  border: 1px solid var(--hairline); border-radius: var(--radius); background: var(--surface);
   padding: 0.7rem 0.9rem; display: grid; gap: 0.5rem;
 }
 .log-note {
@@ -132,7 +168,7 @@ header.masthead {
 }
 .history { display: grid; gap: 0.6rem; }
 .history-entry {
-  border: 1px solid var(--line); border-left: 8px solid var(--core, var(--accent));
+  border: 1px solid var(--hairline); border-left: 8px solid var(--core, var(--accent));
   border-radius: var(--radius); background: var(--surface);
   padding: 0.6rem 0.85rem; display: grid; gap: 0.2rem;
 }
@@ -151,7 +187,7 @@ header.masthead {
 }
 .view-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .toggle-btn {
-  min-height: 36px; padding: 0.3rem 0.85rem; border: 0; font: inherit; cursor: pointer;
+  min-height: var(--tap); padding: 0.3rem 0.85rem; border: 0; font: inherit; cursor: pointer;
   background: var(--surface); color: var(--ink);
 }
 .toggle-btn.active { background: var(--accent); color: var(--bg); font-weight: 600; }
@@ -190,6 +226,7 @@ header.masthead {
 .module-grid { display: grid; gap: var(--gap, 1rem); grid-template-columns: 1fr; margin-top: 0.4rem; }
 @media (min-width: 520px) { .module-grid { grid-template-columns: 1fr 1fr; } }
 .module-card {
+  width: 100%;
   display: flex; align-items: center; gap: 0.9rem; text-align: left;
   padding: 1rem; min-height: 96px; font: inherit; cursor: pointer;
   border: 1px solid var(--line); border-radius: var(--radius);
@@ -208,13 +245,13 @@ header.masthead {
 /* Interoception check-in */
 .signals { display: grid; gap: 0.6rem; }
 .signal {
-  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  border: 1px solid var(--hairline); border-radius: var(--radius); background: var(--surface);
   padding: 0.6rem 0.85rem; display: grid; gap: 0.5rem;
 }
 .signal-q { margin: 0; font-size: 1rem; }
 .seg { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .seg-btn {
-  min-height: 40px; padding: 0.4rem 0.85rem; font: inherit; cursor: pointer;
+  min-height: var(--tap); padding: 0.4rem 0.85rem; font: inherit; cursor: pointer;
   border: 1px solid var(--line); border-radius: 999px;
   background: var(--surface); color: var(--ink);
 }
@@ -224,7 +261,7 @@ header.masthead {
 
 .needs { display: grid; gap: 0.5rem; margin: 0.3rem 0; }
 .need-item {
-  border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: var(--radius);
+  border: 1px solid var(--hairline); border-left: 6px solid var(--accent); border-radius: var(--radius);
   background: var(--surface); padding: 0.5rem 0.8rem; display: grid; gap: 0.15rem;
 }
 .need-label { font-weight: 600; }
@@ -278,7 +315,11 @@ header.masthead {
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: var(--gap, 1rem);
 }
+/* A <button> sizes to its content even as a grid/flex child, so these cards
+   came out at 103-152px inside uniform 160px cells — ragged, and the card you
+   see is smaller than the space reserved for it. */
 .core-card {
+  width: 100%;
   min-height: 88px;
   border: 1px solid var(--line);
   border-left: 8px solid var(--core, var(--accent));
@@ -320,9 +361,13 @@ header.masthead {
 /* Breadcrumb */
 .breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
 .crumb {
-  border: 0; background: none; padding: 0.15rem 0.1rem; font: inherit;
+  border: 0; background: none; padding: 0.15rem 0.4rem; font: inherit;
   color: var(--accent); cursor: pointer; text-decoration: underline;
-  min-height: 32px;
+  /* A breadcrumb is a navigation control, not a word inside a sentence, so the
+     WCAG 2.2 SC 2.5.8 inline exemption does not cover it — it owes the full
+     44px like any other control. */
+  min-height: var(--tap); display: inline-flex; align-items: center;
+  align-self: flex-start;
 }
 .crumb.current { color: var(--ink-soft); text-decoration: none; cursor: default; }
 .crumb-sep { color: var(--ink-soft); }
@@ -335,7 +380,12 @@ header.masthead {
 }
 .landing-title .glyph { font-size: 1.3rem; }
 .landing-def { margin: 0; font-size: 1.05rem; }
-.landing-actions { margin-top: 0.5rem; }
+/* Tremor overshoots (Doctrine §4), and "Start over" throws away a check-in
+   while the button beside it is the routine one. They get real air between
+   them, not just a shared edge. */
+.landing-actions {
+  margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: center;
+}
 .ghost-btn {
   min-height: var(--tap); padding: 0.6rem 1rem; font: inherit; cursor: pointer;
   background: none; border: 1px solid var(--line); border-radius: var(--radius);
@@ -348,7 +398,8 @@ header.masthead {
 /* Nearby-word chips */
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip {
-  min-height: 36px; padding: 0.35rem 0.75rem; font: inherit; cursor: pointer;
+  min-height: var(--tap); padding: 0.35rem 0.75rem; font: inherit; cursor: pointer;
+  display: inline-flex; align-items: center;
   background: var(--surface); color: var(--ink);
   border: 1px solid var(--line); border-bottom: 3px solid var(--core, var(--accent));
   border-radius: 999px;
@@ -362,18 +413,24 @@ header.masthead {
 }
 .wordgrid legend { padding: 0; margin-bottom: 0.5rem; }
 .check-item {
+  width: 100%;
   display: flex; align-items: center; gap: 0.55rem; min-height: var(--tap);
   padding: 0.4rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--surface); cursor: pointer;
 }
 .check-item:hover { background: var(--surface-2); }
 .check-item input { width: 1.15rem; height: 1.15rem; flex: none; }
-.check-item:has(input:checked) { border-color: var(--accent); background: var(--surface-2); }
+.check-item:has(input:checked) { border-color: var(--accent); background: var(--surface-3); }
 
+/* The tray is sticky, so content scrolls UNDER it: its top edge is the only
+   thing separating the two, which makes that edge load-bearing (--line, not
+   --hairline). It also takes the raised fill rather than the page's, so it does
+   not have to rely on the edge alone. */
 .tray {
   position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 0.6rem;
-  padding: 0.7rem 0.2rem; margin-top: 0.5rem;
-  background: var(--bg); border-top: 1px solid var(--line);
+  padding: 0.7rem 0.8rem; margin-top: 0.5rem;
+  background: var(--surface); border-top: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
 }
 .tray-count { margin-right: auto; font-weight: 600; }
 .primary-btn {
@@ -387,7 +444,7 @@ header.masthead {
 .clusters { margin-top: 0.6rem; }
 .cluster-lead { font-size: 1.05rem; margin: 0.3rem 0; }
 .cluster {
-  border: 1px solid var(--line); border-left: 8px solid var(--core, var(--accent));
+  border: 1px solid var(--hairline); border-left: 8px solid var(--core, var(--accent));
   border-radius: var(--radius); background: var(--surface);
   padding: 0.7rem 0.9rem; margin-bottom: 0.6rem; display: grid; gap: 0.5rem;
 }
@@ -413,8 +470,13 @@ header.masthead {
 .cluster-bar > span { display: block; height: 100%; background: var(--core, var(--accent)); }
 
 /* Settings */
+/* A fieldset with no fill of its own sits directly on the page, which makes its
+   border the only cue that the group exists — and a --hairline is deliberately
+   too faint for that job. Giving it the card fill lets the fill carry the
+   separation and the hairline stay decoration. */
 .set-group {
-  border: 1px solid var(--line); border-radius: var(--radius);
+  border: 1px solid var(--hairline); border-radius: var(--radius);
+  background: var(--surface);
   padding: 0.6rem 0.9rem 0.8rem; margin: 0; display: grid; gap: 0.5rem;
 }
 .set-group > legend { padding: 0 0.4rem; font-weight: 600; }
@@ -424,7 +486,10 @@ header.masthead {
   padding: 0.4rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--surface); cursor: pointer;
 }
-.set-radio:has(input:checked) { border-color: var(--accent); background: var(--surface-2); }
+.set-radio:has(input:checked) { border-color: var(--accent); background: var(--surface-3); }
+/* A radio carrying a description wraps its text, so it stops being a one-line
+   pill and needs top alignment and room to grow. */
+.set-radio-described { align-items: flex-start; flex: 1 1 14rem; }
 .set-radio input, .set-toggle input { width: 1.15rem; height: 1.15rem; flex: none; }
 .set-toggle { align-items: flex-start; }
 .set-toggle-text { display: grid; gap: 0.1rem; }

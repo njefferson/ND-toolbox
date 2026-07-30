@@ -1,12 +1,17 @@
 // Device-local settings. Stored in localStorage (small, synchronous, survives
 // reloads). Included in backups per the plan. App updates never clear this.
-import { PALETTES, resolvePaletteName } from '../../styles/tokens.mjs';
+import { PALETTES, resolvePaletteName, resolveFamily } from '../../styles/tokens.mjs';
 
 const KEY = 'nd-toolbox:settings:v1';
 
 export const DEFAULT_SETTINGS = {
-  theme: 'auto', // auto | light | dark | mono
+  // TWO INDEPENDENT AXES (hub PALETTES.md §6): theme is the MODE, palette is the
+  // FAMILY. They used to be one control, which is why "Calm monochrome" had no
+  // dark version — it was sitting on the mode axis, so choosing it meant giving
+  // up the choice of light or dark.
+  theme: 'auto', // auto | light | dark
   reducedMotion: false, // manual toggle (system preference also honored)
+  palette: 'instrument', // instrument | paper | mono | soft (see tokens.mjs)
   contrast: 'normal', // normal | high
   density: 'comfortable', // comfortable | low-stim
   textScale: 1, // 0.9 .. 1.6
@@ -18,10 +23,23 @@ export const DEFAULT_SETTINGS = {
   datasetVersion: 1,
 };
 
+// Someone who chose "Calm monochrome" chose no colour, and that is a PALETTE
+// choice — it used to live on the mode axis, where it also silently meant "and
+// light". Move it across so the choice survives and finally gains a dark
+// version. Runs on every load, so it also catches a settings blob restored from
+// an older backup, not just what happens to be in localStorage.
+function migrate(settings) {
+  if (settings.theme === 'mono') {
+    return { ...settings, theme: 'auto', palette: 'mono' };
+  }
+  return settings;
+}
+
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+    const stored = raw ? JSON.parse(raw) : {};
+    return migrate({ ...DEFAULT_SETTINGS, ...stored });
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -55,6 +73,7 @@ function paintBrowserChrome(settings) {
 export function applySettings(settings) {
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
+  root.dataset.palette = resolveFamily(settings);
   root.dataset.contrast = settings.contrast;
   root.dataset.density = settings.density;
   root.dataset.motion = settings.reducedMotion ? 'reduced' : 'full';

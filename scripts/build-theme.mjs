@@ -68,13 +68,16 @@ function buildCss() {
 //   --core-* never appear as text either — they are category bands, wheel wedges
 //            and a progress fill, always beside a label and a distinct glyph.
 const ROLE_NOTE = 'GENERATED from src/styles/tokens.mjs by scripts/build-theme.mjs '
-  + '(in the nd-toolbox repo) — do not edit here. Roles per PALETTES.md §1: page=--bg, '
-  + 'surfaces=[--surface,--surface-2], rail=--line (load-bearing: with page->surface fill '
-  + 'separation ~1.13:1 it is the only thing telling a card from the page), '
-  + 'text=[--ink,--ink-soft], accents={primary:--accent}. --focus is excluded from accents '
-  + 'because it is only ever an outline, never text, and is gated as a ring at 3:1 in the '
-  + "app's own scripts/check-contrast.mjs. The six --core-* hues are excluded because they "
-  + 'never appear as text; meaning always rides on the adjacent label and glyph (Doctrine §4).';
+  + '(in the nd-toolbox repo) — do not edit here; edit tokens.mjs and run `npm run tokens`. '
+  + 'The four families are taken verbatim from this hub\'s palettes/families.json. '
+  + 'Roles per PALETTES.md §1: page=--bg, surfaces=[--surface,--surface-2,--surface-3] '
+  + '(rest / hover / checked), rail=--line, hairline=--hairline (decorative container edges '
+  + 'only, never a control boundary), text=[--ink,--ink-soft], accents={primary:--accent}. '
+  + '--focus is excluded from accents because it is only ever an outline, never text, and is '
+  + "gated as a ring at 3:1 in the app's own scripts/check-contrast.mjs. The six --core-* hues "
+  + 'are excluded because they never appear as text; meaning always rides on the adjacent '
+  + 'label and glyph (Doctrine §4). Names are family-mode[-high]: 4 families x 2 modes x 2 '
+  + 'contrast settings.';
 
 function buildSpec() {
   const spec = { _readme: ROLE_NOTE };
@@ -84,8 +87,9 @@ function buildSpec() {
       // page. See NOTES.md for the one place that distinction bites.
       kind: 'app',
       page: p.bg,
-      surfaces: [p.surface, p['surface-2']],
+      surfaces: [p.surface, p['surface-2'], p['surface-3']],
       rail: p.line,
+      hairline: p.hairline,
       text: [p.ink, p['ink-soft']],
       accents: { primary: p.accent },
     };

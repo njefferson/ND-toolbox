@@ -25,8 +25,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The generated theme.css and role spec must match src/styles/tokens.mjs,
+      # the single source of colour. A hand-edit to either is drift by
+      # definition, and this is where it stops.
+      - name: Generated colour files are current
+        run: npm run tokens:check
+
       # The gate has no runtime deps; it reads the theme tokens and computes
-      # WCAG contrast for every fg/bg pair across all themes.
+      # contrast for every fg/bg pair across every palette.
       - name: Contrast gate
         run: npm run a11y:contrast
 
@@ -53,5 +59,16 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Runtime a11y audit (axe-core, all themes)
+      - name: Runtime a11y audit (axe-core, every palette, resting + expanded)
         run: npm run a11y:audit
+
+      # Proves the role spec describes what Chromium actually resolves, so any
+      # palette-check.mjs grade built on it means something.
+      - name: Palette spec matches the browser
+        run: npm run a11y:palette
+
+      # The checks axe cannot make: target size (with the inline exemption named),
+      # effective hit area, target spacing, sub-11px text, landmarks, keyboard
+      # focus driven by a real Tab, and every visible edge earning its keep.
+      - name: Non-axe UI audit
+        run: npm run a11y:ui

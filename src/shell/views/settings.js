@@ -5,6 +5,7 @@
 import { el, focusView } from '../dom.js';
 import { route } from '../router.js';
 import { loadSettings, saveSettings, applySettings } from '../services/settings.js';
+import { FAMILY_LIST } from '../../styles/tokens.mjs';
 import { exportBackup, parseBackup, applyBackup } from '../services/backup.js';
 import { isPaused, setPaused, checkForUpdates, fetchPendingChanges } from '../services/updates.js';
 
@@ -15,7 +16,15 @@ function radioGroup(legend, name, options, current, onSelect) {
       const input = el('input', { type: 'radio', name, value: String(o.value) });
       if (String(o.value) === String(current)) input.checked = true;
       input.addEventListener('change', () => { if (input.checked) onSelect(o.value); });
-      return el('label', { class: 'set-radio' }, [input, el('span', {}, o.label)]);
+      return el('label', { class: o.hint ? 'set-radio set-radio-described' : 'set-radio' }, [
+        input,
+        o.hint
+          ? el('span', { class: 'set-toggle-text' }, [
+              el('span', { class: 'set-toggle-label' }, o.label),
+              el('span', { class: 'set-toggle-hint' }, o.hint),
+            ])
+          : el('span', {}, o.label),
+      ]);
     })),
   ]);
 }
@@ -47,12 +56,21 @@ function renderSettings(ctx) {
     el('h2', { class: 'landing-title', tabindex: '-1', 'data-focus': '' }, 'Settings'),
     el('p', { class: 'muted' }, 'Saved on this device. Changes apply right away.'),
 
-    radioGroup('Appearance', 'theme', [
+    // Light/dark and the colour family are separate choices, so picking one
+    // never costs you the other. Each family is labelled by NAME with a plain
+    // description — a row of swatches would be colour as the sole carrier, which
+    // is the thing this app is most careful about (Doctrine §4).
+    radioGroup('Light or dark', 'theme', [
       { value: 'auto', label: 'Match system' },
       { value: 'light', label: 'Light' },
       { value: 'dark', label: 'Dark' },
-      { value: 'mono', label: 'Calm monochrome' },
-    ], s.theme, (v) => patch({ theme: v }, `Appearance set to ${v}.`)),
+    ], s.theme, (v) => patch({ theme: v },
+      `Set to ${v === 'auto' ? 'match system' : v}.`)),
+
+    radioGroup('Colours', 'palette',
+      FAMILY_LIST.map((f) => ({ value: f.id, label: f.label, hint: f.hint })),
+      s.palette, (v) => patch({ palette: v },
+        `Colours set to ${FAMILY_LIST.find((f) => f.id === v)?.label || v}.`)),
 
     radioGroup('Text size', 'textScale', [
       { value: 0.9, label: 'Small' },
@@ -142,9 +160,13 @@ function updatesSection(ctx) {
 
 // "Your data" — immutable export / import (seed a fresh start).
 function dataSection(ctx) {
+  // Visually hidden, and NOT a tab stop: the "Import backup" button beside it is
+  // the control. Without tabindex="-1" this is a second stop for the same action
+  // with nothing on screen to show for it — a keyboard user lands on a control
+  // that appears not to exist.
   const fileInput = el('input', {
     type: 'file', accept: '.json,application/json', class: 'sr-only',
-    'aria-label': 'Import a backup file',
+    tabindex: '-1', 'aria-label': 'Import a backup file',
   });
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];

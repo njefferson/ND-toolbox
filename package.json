@@ -1,6 +1,6 @@
 {
   "name": "nd-toolbox",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Local-first PWA suite of neurodivergent internal-state tools. First module: the Feelings Wheel.",
   "type": "module",
@@ -9,13 +9,14 @@
     "changelog": "node scripts/emit-changelog.mjs",
     "a11y:contrast": "node scripts/check-contrast.mjs",
     "a11y:audit": "node scripts/audit-a11y.mjs",
-    "a11y": "npm run a11y:contrast && npm run build && npm run a11y:audit && npm run a11y:palette",
+    "a11y": "npm run tokens:check && npm run a11y:contrast && npm run build && npm run a11y:audit && npm run a11y:palette && npm run a11y:ui",
     "dev": "npm run changelog && vite",
     "build": "npm run tokens:check && npm run a11y:contrast && npm run changelog && vite build",
     "preview": "vite preview",
     "tokens": "node scripts/build-theme.mjs",
     "tokens:check": "node scripts/build-theme.mjs --check",
-    "a11y:palette": "node scripts/verify-palette-spec.mjs"
+    "a11y:palette": "node scripts/verify-palette-spec.mjs",
+    "a11y:ui": "node scripts/audit-ui.mjs"
   },
   "dependencies": {
     "idb-keyval": "^6.2.1"

@@ -25,6 +25,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, extname, normalize } from 'node:path';
 import { chromium } from 'playwright-core';
+import { FAMILY_LIST, MODES, CONTRASTS, resolvePaletteName } from '../src/styles/tokens.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -66,54 +67,60 @@ const ROLE_TOKENS = {
   accents: { primary: '--accent' },
 };
 
-// Spec name → the settings the shell needs to reach that palette, and the system
-// colour-scheme to emulate while doing it.
+// Spec name → the settings that reach that palette, and the system colour-scheme
+// to emulate. DERIVED from tokens.mjs rather than typed here: the route table
+// and the shipping app now answer "which palette does this setting land on?"
+// from the same function, so a palette cannot be added without being measured.
 //
 // `auto` is the DEFAULT theme and therefore the most-used path through this CSS,
 // and it is the only one that depends on a media query rather than an attribute.
 // It was not covered here until 2026-07-30. Each auto row asserts that the
 // default setting lands on the same palette an explicit choice does — which is
 // the actual promise "match my system" makes.
-const THEME_SETTINGS = {
-  'light': [
-    { settings: { theme: 'light', contrast: 'normal' }, scheme: 'light' },
-    { settings: { theme: 'auto', contrast: 'normal' }, scheme: 'light', via: 'auto @ system light' },
-  ],
-  'dark': [
-    { settings: { theme: 'dark', contrast: 'normal' }, scheme: 'dark' },
-    { settings: { theme: 'auto', contrast: 'normal' }, scheme: 'dark', via: 'auto @ system dark' },
-  ],
-  'mono': [{ settings: { theme: 'mono', contrast: 'normal' }, scheme: 'light' }],
-  'light + high-contrast': [
-    { settings: { theme: 'light', contrast: 'high' }, scheme: 'light' },
-    { settings: { theme: 'auto', contrast: 'high' }, scheme: 'light', via: 'auto @ system light' },
-  ],
-  'dark + high-contrast': [
-    { settings: { theme: 'dark', contrast: 'high' }, scheme: 'dark' },
-    { settings: { theme: 'auto', contrast: 'high' }, scheme: 'dark', via: 'auto @ system dark' },
-  ],
-  'mono + high-contrast': [{ settings: { theme: 'mono', contrast: 'high' }, scheme: 'light' }],
-};
+const THEME_SETTINGS = {};
+for (const f of FAMILY_LIST) {
+  for (const mode of MODES) {
+    for (const contrast of CONTRASTS) {
+      const settings = { theme: mode, palette: f.id, contrast };
+      const auto = { theme: 'auto', palette: f.id, contrast };
+      const name = resolvePaletteName(settings, mode === 'dark');
+      (THEME_SETTINGS[name] ||= []).push({ settings, scheme: mode });
+      (THEME_SETTINGS[name] ||= []).push({
+        settings: auto, scheme: mode, via: `auto @ system ${mode}`,
+      });
+    }
+  }
+}
 
 const SETTINGS_KEY = 'nd-toolbox:settings:v1';
 
 /* ---------- colour parsing (numeric, never string comparison) ---------- */
+// Returns [r, g, b, a]. The rail and the hairline are legitimately TRANSLUCENT
+// in three of the four families — that is the right shape for an edge, since it
+// composites against whatever fill it happens to sit on instead of being tuned
+// for one of them. So alpha is compared rather than waived: a rail that shipped
+// at .62 when the spec said .68 is a real difference and the gate should say so.
 function parseAny(s) {
   const t = String(s).trim();
   if (t.startsWith('#')) {
     const h = t.slice(1);
     const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
-    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+    return [...[0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)), 1];
   }
   const n = (t.match(/[\d.]+/g) || []).map(Number);
   if (n.length < 3) return null;
-  // An rgba() token has no colour of its own until it is composited; this app
-  // declares no translucent palette tokens, so an alpha here is a spec error.
-  if (n.length > 3 && n[3] < 1) return null;
-  return n.slice(0, 3);
+  return [...n.slice(0, 3), n.length > 3 ? n[3] : 1];
 }
-const same = (a, b) => a && b && a.every((v, i) => Math.abs(v - b[i]) <= 1);
-const fmt = (c) => (c ? `rgb(${c.map((v) => Math.round(v)).join(',')})` : 'unresolvable');
+// Roles that are a BACKGROUND for something else must be opaque, or the
+// contrast maths downstream is computing against a colour nothing renders.
+const OPAQUE_ROLES = /^(page|surface|text|accent)/;
+const same = (a, b) => a && b
+  && a.slice(0, 3).every((v, i) => Math.abs(v - b[i]) <= 1)
+  && Math.abs(a[3] - b[3]) <= 0.01;
+const fmt = (c) => (c
+  ? (c[3] >= 1 ? `rgb(${c.slice(0, 3).map((v) => Math.round(v)).join(',')})`
+    : `rgba(${c.slice(0, 3).map((v) => Math.round(v)).join(',')},${c[3]})`)
+  : 'unresolvable');
 
 /* ---------- static file server for dist/ ---------- */
 const MIME = {
@@ -213,14 +220,19 @@ try {
       const x = c.getContext('2d');
       x.drawImage(img, 0, 0);
       const d = x.getImageData(1, 1, 1, 1).data;
-      return [d[0], d[1], d[2]];
+      // Alpha 1: a screenshot pixel is what was actually painted, by definition.
+      return [d[0], d[1], d[2], 1];
     }, shot.toString('base64'));
 
     const check = (role, specValue, tokenName) => {
       const want = parseAny(specValue);
       const got = parseAny(resolved[tokenName] ?? '');
       compared++;
-      if (!want) { problems.push(`${where}: spec ${role} "${specValue}" is not an opaque colour`); return; }
+      if (!want) { problems.push(`${where}: spec ${role} "${specValue}" is not a colour`); return; }
+      if (OPAQUE_ROLES.test(role) && want[3] < 1) {
+        problems.push(`${where}: ${role} is translucent (${specValue}) — it is a background for something, so it must be opaque`);
+        return;
+      }
       if (!got) { problems.push(`${where}: ${role} — token ${tokenName} is not declared in the browser`); return; }
       if (!same(want, got)) {
         problems.push(`${where}: ${role} spec says ${fmt(want)} (${specValue}) but ${tokenName} resolves to ${fmt(got)}`);
