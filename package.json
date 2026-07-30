@@ -9,10 +9,13 @@
     "changelog": "node scripts/emit-changelog.mjs",
     "a11y:contrast": "node scripts/check-contrast.mjs",
     "a11y:audit": "node scripts/audit-a11y.mjs",
-    "a11y": "npm run a11y:contrast && npm run build && npm run a11y:audit",
+    "a11y": "npm run a11y:contrast && npm run build && npm run a11y:audit && npm run a11y:palette",
     "dev": "npm run changelog && vite",
-    "build": "npm run a11y:contrast && npm run changelog && vite build",
-    "preview": "vite preview"
+    "build": "npm run tokens:check && npm run a11y:contrast && npm run changelog && vite build",
+    "preview": "vite preview",
+    "tokens": "node scripts/build-theme.mjs",
+    "tokens:check": "node scripts/build-theme.mjs --check",
+    "a11y:palette": "node scripts/verify-palette-spec.mjs"
   },
   "dependencies": {
     "idb-keyval": "^6.2.1"

@@ -29,7 +29,11 @@ import { chromium } from 'playwright-core';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 const DIST = join(ROOT, 'dist');
-const SPEC = join(ROOT, 'palettes', 'nd-toolbox.json');
+// An explicit path lets a refactor be proved against the PREVIOUS spec: if the
+// browser still matches the spec written before the change, the change moved
+// nothing. Comparing a regenerated spec with CSS generated from the same source
+// would agree even if both were wrong.
+const SPEC = process.argv[2] ? process.argv[2] : join(ROOT, 'palettes', 'nd-toolbox.json');
 
 if (!existsSync(DIST)) {
   console.error('No dist/ — run `npm run build` first.');
@@ -62,14 +66,33 @@ const ROLE_TOKENS = {
   accents: { primary: '--accent' },
 };
 
-// Spec name → the settings the shell needs to reach that theme.
+// Spec name → the settings the shell needs to reach that palette, and the system
+// colour-scheme to emulate while doing it.
+//
+// `auto` is the DEFAULT theme and therefore the most-used path through this CSS,
+// and it is the only one that depends on a media query rather than an attribute.
+// It was not covered here until 2026-07-30. Each auto row asserts that the
+// default setting lands on the same palette an explicit choice does — which is
+// the actual promise "match my system" makes.
 const THEME_SETTINGS = {
-  'light': { theme: 'light', contrast: 'normal' },
-  'dark': { theme: 'dark', contrast: 'normal' },
-  'mono': { theme: 'mono', contrast: 'normal' },
-  'light + high-contrast': { theme: 'light', contrast: 'high' },
-  'dark + high-contrast': { theme: 'dark', contrast: 'high' },
-  'mono + high-contrast': { theme: 'mono', contrast: 'high' },
+  'light': [
+    { settings: { theme: 'light', contrast: 'normal' }, scheme: 'light' },
+    { settings: { theme: 'auto', contrast: 'normal' }, scheme: 'light', via: 'auto @ system light' },
+  ],
+  'dark': [
+    { settings: { theme: 'dark', contrast: 'normal' }, scheme: 'dark' },
+    { settings: { theme: 'auto', contrast: 'normal' }, scheme: 'dark', via: 'auto @ system dark' },
+  ],
+  'mono': [{ settings: { theme: 'mono', contrast: 'normal' }, scheme: 'light' }],
+  'light + high-contrast': [
+    { settings: { theme: 'light', contrast: 'high' }, scheme: 'light' },
+    { settings: { theme: 'auto', contrast: 'high' }, scheme: 'light', via: 'auto @ system light' },
+  ],
+  'dark + high-contrast': [
+    { settings: { theme: 'dark', contrast: 'high' }, scheme: 'dark' },
+    { settings: { theme: 'auto', contrast: 'high' }, scheme: 'dark', via: 'auto @ system dark' },
+  ],
+  'mono + high-contrast': [{ settings: { theme: 'mono', contrast: 'high' }, scheme: 'light' }],
 };
 
 const SETTINGS_KEY = 'nd-toolbox:settings:v1';
@@ -137,14 +160,18 @@ for (const n of Object.keys(THEME_SETTINGS)) {
 
 try {
   for (const name of specNames) {
-    const settings = THEME_SETTINGS[name];
-    if (!settings) continue;
+    const routes = THEME_SETTINGS[name];
+    if (!routes) continue;
     const p = spec[name];
-    const context = await browser.newContext({ viewport: { width: 900, height: 700 } });
+    for (const route of routes) {
+    const where = route.via ? `${name} (${route.via})` : name;
+    const context = await browser.newContext({
+      viewport: { width: 900, height: 700 }, colorScheme: route.scheme,
+    });
     const page = await context.newPage();
     await page.addInitScript(([k, v]) => {
       try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
-    }, [SETTINGS_KEY, settings]);
+    }, [SETTINGS_KEY, route.settings]);
     await page.goto(`${origin}/#/`, { waitUntil: 'load' });
     await page.waitForSelector('[data-focus], main', { timeout: 5000 }).catch(() => {});
 
@@ -189,38 +216,38 @@ try {
       return [d[0], d[1], d[2]];
     }, shot.toString('base64'));
 
-    const check = (label, specValue, tokenName) => {
+    const check = (role, specValue, tokenName) => {
       const want = parseAny(specValue);
       const got = parseAny(resolved[tokenName] ?? '');
       compared++;
-      if (!want) { problems.push(`${name}: spec ${label} "${specValue}" is not an opaque colour`); return; }
-      if (!got) { problems.push(`${name}: ${label} — token ${tokenName} is not declared in the browser`); return; }
+      if (!want) { problems.push(`${where}: spec ${role} "${specValue}" is not an opaque colour`); return; }
+      if (!got) { problems.push(`${where}: ${role} — token ${tokenName} is not declared in the browser`); return; }
       if (!same(want, got)) {
-        problems.push(`${name}: ${label} spec says ${fmt(want)} (${specValue}) but ${tokenName} resolves to ${fmt(got)}`);
+        problems.push(`${where}: ${role} spec says ${fmt(want)} (${specValue}) but ${tokenName} resolves to ${fmt(got)}`);
       }
     };
 
     check('page', p.page, ROLE_TOKENS.page[0]);
     (p.surfaces || []).forEach((s, i) => {
       const tok = ROLE_TOKENS.surfaces[i];
-      if (!tok) { problems.push(`${name}: spec declares surface ${i + 1} with no token mapped to it`); return; }
+      if (!tok) { problems.push(`${where}: spec declares surface ${i + 1} with no token mapped to it`); return; }
       check(`surface ${i + 1}`, s, tok);
     });
     // A token the app declares but the spec never lists is uncovered surface.
     ROLE_TOKENS.surfaces.forEach((tok, i) => {
       if (resolved[tok] && !(p.surfaces || [])[i]) {
-        problems.push(`${name}: the app declares ${tok} but the spec lists no surface ${i + 1} — uncovered fill`);
+        problems.push(`${where}: the app declares ${tok} but the spec lists no surface ${i + 1} — uncovered fill`);
       }
     });
     if (p.rail) check('rail', p.rail, ROLE_TOKENS.rail[0]);
     (p.text || []).forEach((t, i) => {
       const tok = ROLE_TOKENS.text[i];
-      if (!tok) { problems.push(`${name}: spec declares text ${i + 1} with no token mapped to it`); return; }
+      if (!tok) { problems.push(`${where}: spec declares text ${i + 1} with no token mapped to it`); return; }
       check(`text ${i + 1}`, t, tok);
     });
     ROLE_TOKENS.text.forEach((tok, i) => {
       if (resolved[tok] && !(p.text || [])[i]) {
-        problems.push(`${name}: the app declares ${tok} but the spec lists no text ${i + 1} — uncovered text token`);
+        problems.push(`${where}: the app declares ${tok} but the spec lists no text ${i + 1} — uncovered text token`);
       }
     });
     for (const [role, tok] of Object.entries(ROLE_TOKENS.accents)) {
@@ -231,12 +258,13 @@ try {
     const wantPage = parseAny(p.page);
     compared++;
     if (!same(wantPage, pixel)) {
-      problems.push(`${name}: page PIXEL reads ${fmt(pixel)} but the spec says ${fmt(wantPage)} (${p.page})`);
+      problems.push(`${where}: page PIXEL reads ${fmt(pixel)} but the spec says ${fmt(wantPage)} (${p.page})`);
     }
 
-    console.log(`  ${problems.length ? ' ' : '✓'} ${name.padEnd(22)} page ${fmt(pixel)}`
+    console.log(`  ${problems.length ? ' ' : '✓'} ${where.padEnd(38)} page ${fmt(pixel)}`
       + `  surfaces ${(p.surfaces || []).map((_, i) => fmt(parseAny(resolved[ROLE_TOKENS.surfaces[i]] ?? ''))).join(' ')}`);
     await context.close();
+    }
   }
 } finally {
   await browser.close();
@@ -251,4 +279,7 @@ if (problems.length) {
     + `\n       Fix the spec (or the CSS) before trusting any palette-check.mjs grade built on it.`);
   process.exit(1);
 }
-console.log(`PASS — ${compared} role values across ${specNames.length} themes match what Chromium resolves.`);
+const routeCount = Object.values(THEME_SETTINGS).reduce((n, r) => n + r.length, 0);
+console.log(`PASS — ${compared} role values across ${specNames.length} palettes`
+  + ` (${routeCount} settings routes, incl. data-theme="auto" under both system schemes)`
+  + ` match what Chromium resolves.`);

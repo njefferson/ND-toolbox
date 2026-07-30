@@ -4,7 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#2E3440" />
+    <!-- Starting value only. shell/services/settings.js rewrites this from the
+         resolved palette on boot and again when the system flips light/dark, so
+         the browser chrome matches the page in every theme. A static one is
+         wrong in whichever mode it was not written for — this said #2E3440,
+         a colour that appears in no theme in this app. The value below is
+         injected at build time from src/styles/tokens.mjs (see vite.config.js);
+         what is written here is only what `vite dev` shows. -->
+    <meta name="theme-color" content="#F5F1E8" />
     <title>Feelings — ND Toolbox</title>
     <meta
       name="description"

@@ -2,24 +2,22 @@
 // a CI gate that exits non-zero on any failure. New fg/bg pairs are added to the
 // gate in the SAME commit.").
 //
-// This resolves every theme's token cascade the way the browser would, then
-// checks each meaning-bearing foreground/background pair against WCAG 2.1
-// contrast minima. It exits non-zero on any failure so CI blocks the merge.
+// Checks each meaning-bearing foreground/background pair in every palette
+// against the FAMILY floors (hub PALETTES.md §2 — text 4.6, rail 3.4), which sit
+// above the bare WCAG numbers on purpose. Exits non-zero on any failure so CI
+// blocks the merge. scripts/verify-palette-spec.mjs is the companion that proves
+// these values are the ones the browser actually resolves.
 //
 // Hues are decorative here (label + icon + shape carry meaning — Doctrine §4),
 // so the six --core-* colors are NOT gated as text. Anything that carries
 // meaning as text, or as a focus indicator, IS.
 //
-// SOURCE OF TRUTH: the values below mirror src/styles/theme.css. If a token
-// changes there, change it here in the SAME commit (Doctrine §4). A drift check
-// at the bottom fails loudly if theme.css gains a token this file never resolved.
+// SOURCE OF TRUTH: src/styles/tokens.mjs, imported below. These values used to
+// be typed out again in this file, "mirroring theme.css", with a comment asking
+// the next person to remember to change both. That is the drift factory the
+// hub's PALETTES.md §6 describes; the mirror is gone.
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const THEME_CSS = join(HERE, '..', 'src', 'styles', 'theme.css');
+import { PALETTES } from '../src/styles/tokens.mjs';
 
 // ---------------------------------------------------------------------------
 // WCAG relative luminance + contrast ratio (WCAG 2.1, sRGB).
@@ -40,50 +38,6 @@ function contrast(a, b) {
   const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
   return (hi + 0.05) / (lo + 0.05);
 }
-
-// ---------------------------------------------------------------------------
-// Token palettes, resolved per mode exactly as the CSS cascade would.
-// Base is light (:root); each mode is base + that mode's overrides.
-// ---------------------------------------------------------------------------
-const BASE = {
-  bg: '#F5F1E8', surface: '#FFFFFF', 'surface-2': '#EFEADD',
-  ink: '#23262B', 'ink-soft': '#55595F', line: '#7E7A72',
-  accent: '#3A6890', focus: '#1B65C4',
-};
-const merge = (...objs) => Object.assign({}, ...objs);
-
-const PALETTES = {
-  'light': BASE,
-  'dark': merge(BASE, {
-    bg: '#23262B', surface: '#2C3037', 'surface-2': '#333841',
-    ink: '#ECEEF1', 'ink-soft': '#AEB4BD', line: '#8A8E93',
-    accent: '#8FB6DC', focus: '#8FB6DC',
-  }),
-  'mono': merge(BASE, {
-    bg: '#F3F3F3', surface: '#FFFFFF', 'surface-2': '#E8E8E8',
-    ink: '#1C1C1C', 'ink-soft': '#55595F', line: '#787878',
-    accent: '#333333', focus: '#000000',
-  }),
-  // data-contrast='high' (light-based selector) overrides these tokens; accent
-  // and surface-2 are deliberately left as their base values.
-  'light + high-contrast': merge(BASE, {
-    ink: '#000000', 'ink-soft': '#1a1a1a', line: '#000000',
-    surface: '#FFFFFF', bg: '#FFFFFF', focus: '#0033CC',
-  }),
-  // Dark base, then the dark high-contrast overlay (pure-black surfaces).
-  'dark + high-contrast': merge(BASE, {
-    'surface-2': '#333841', accent: '#8FB6DC',
-    ink: '#FFFFFF', 'ink-soft': '#EDEDED', line: '#FFFFFF',
-    surface: '#000000', bg: '#000000', focus: '#7FB0FF',
-  }),
-  // mono + high-contrast: the light high-contrast selector still matches, so it
-  // overlays the mono tokens (surfaces go pure, accent stays mono grey).
-  'mono + high-contrast': merge(BASE, {
-    'surface-2': '#E8E8E8', accent: '#333333',
-    ink: '#000000', 'ink-soft': '#1a1a1a', line: '#000000',
-    surface: '#FFFFFF', bg: '#FFFFFF', focus: '#0033CC',
-  }),
-};
 
 // ---------------------------------------------------------------------------
 // The pairs. `min` is the WCAG threshold; `kind` documents why.
@@ -136,9 +90,37 @@ const PAIRS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Run the gate.
+// Shape checks run FIRST. A palette missing a token used to reach the maths as
+// `undefined` and throw a stack trace out of relLuminance — non-zero, so not
+// unsafe, but the operator got a crash instead of the name of the broken token.
+// A gate should say what is wrong, not merely refuse to finish.
 // ---------------------------------------------------------------------------
 const failures = [];
+const HEX = /^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$/;
+for (const [mode, palette] of Object.entries(PALETTES)) {
+  for (const [token, value] of Object.entries(palette)) {
+    if (typeof value !== 'string' || !HEX.test(value)) {
+      console.error(`  ✗ palette "${mode}" token --${token} is not a hex colour: ${JSON.stringify(value)}`);
+      failures.push({ shape: true });
+    }
+  }
+  // One line per missing token, not one per pair that happens to use it.
+  const needed = new Set(PAIRS.flatMap((p) => [p.fg, p.bg]));
+  for (const role of needed) {
+    if (!(role in palette)) {
+      console.error(`  ✗ palette "${mode}" does not declare --${role}, which the gate checks`);
+      failures.push({ shape: true });
+    }
+  }
+}
+if (failures.length) {
+  console.error(`\nFAIL — ${failures.length} malformed palette(s); fix src/styles/tokens.mjs.`);
+  process.exit(1);
+}
+
+// ---------------------------------------------------------------------------
+// Run the gate.
+// ---------------------------------------------------------------------------
 const rows = [];
 for (const [mode, palette] of Object.entries(PALETTES)) {
   for (const p of PAIRS) {
@@ -160,20 +142,50 @@ for (const r of rows) {
 }
 
 // ---------------------------------------------------------------------------
-// Drift guard: if theme.css declares a color token this gate never resolved,
-// fail — the pair set is probably stale (Doctrine §4: same-commit rule).
+// Drift guards. Two, and both FAIL rather than warn — the hub's a11y-gate.mjs
+// rule that "a registry that stops matching must fail loudly, never be skipped".
+//
+// 1. Every colour token tokens.mjs declares is either gated above or listed here
+//    with a reason. A new token that nobody gated is the exact way --line went
+//    unchecked for the whole life of this app.
+// 2. Every palette declares the same token set, so one theme cannot quietly
+//    omit a token and fall back to another palette's value.
 // ---------------------------------------------------------------------------
-const css = readFileSync(THEME_CSS, 'utf8');
-const declared = new Set([...css.matchAll(/--([a-z0-9-]+):\s*#[0-9A-Fa-f]{3,6}/g)].map((m) => m[1]));
-const KNOWN = new Set([
-  'bg', 'surface', 'surface-2', 'ink', 'ink-soft', 'line', 'accent', 'focus',
-  'core-joyful', 'core-powerful', 'core-peaceful', 'core-sad', 'core-mad', 'core-scared',
-]);
-const unknown = [...declared].filter((t) => !KNOWN.has(t));
-if (unknown.length) {
-  console.log(`\n  ⚠ theme.css declares color token(s) the gate doesn't know: ${unknown.join(', ')}`);
-  console.log('    Add them to KNOWN (and gate any new text/UI pairs) in this same commit.');
+const UNGATED = {
+  'core-joyful': 'decorative category hue — band/wedge/bar only, never text; meaning rides on the adjacent label and glyph (Doctrine §4)',
+  'core-powerful': 'as above',
+  'core-peaceful': 'as above',
+  'core-sad': 'as above',
+  'core-mad': 'as above',
+  'core-scared': 'as above',
+};
+const gated = new Set(PAIRS.flatMap((p) => [p.fg, p.bg]));
+const tokenSets = Object.entries(PALETTES).map(([n, p]) => [n, Object.keys(p)]);
+const allTokens = [...new Set(tokenSets.flatMap(([, ks]) => ks))];
+
+const ungoverned = allTokens.filter((t) => !gated.has(t) && !(t in UNGATED));
+if (ungoverned.length) {
+  console.error(`\n  ✗ tokens.mjs declares colour token(s) this gate never checks:`
+    + ` ${ungoverned.join(', ')}`);
+  console.error('    Add a pair above, or an explicit reason to UNGATED, in this same commit.');
   failures.push({ drift: true });
+}
+const stale = Object.keys(UNGATED).filter((t) => !allTokens.includes(t));
+if (stale.length) {
+  console.error(`\n  ✗ UNGATED excuses token(s) that no longer exist: ${stale.join(', ')}`);
+  console.error('    An excuse that matches nothing hides the next real gap — delete it.');
+  failures.push({ drift: true });
+}
+const reference = tokenSets[0];
+for (const [name, keys] of tokenSets.slice(1)) {
+  const missing = reference[1].filter((k) => !keys.includes(k));
+  const extra = keys.filter((k) => !reference[1].includes(k));
+  if (missing.length || extra.length) {
+    console.error(`\n  ✗ palette "${name}" does not declare the same tokens as "${reference[0]}"`
+      + `${missing.length ? ` — missing ${missing.join(', ')}` : ''}`
+      + `${extra.length ? ` — extra ${extra.join(', ')}` : ''}`);
+    failures.push({ drift: true });
+  }
 }
 
 console.log('');
@@ -181,4 +193,5 @@ if (failures.length) {
   console.error(`FAIL — ${failures.length} contrast issue(s). Fix the tokens or the gate before merging.`);
   process.exit(1);
 }
-console.log(`PASS — ${rows.length} pairs across ${Object.keys(PALETTES).length} themes meet WCAG minima.`);
+console.log(`PASS — ${rows.length} pairs across ${Object.keys(PALETTES).length} palettes`
+  + ` meet the family floors (text ${TEXT}, rail ${RAIL}, non-text ${NONTEXT}).`);

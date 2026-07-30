@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { ICON_CORES, ICON_HUB } from '../src/styles/tokens.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public', 'icons');
@@ -33,8 +34,8 @@ const result = await send('Runtime.evaluate', {
   awaitPromise: true, returnByValue: true,
   expression: `(async () => {
     const img = new Image(); img.src = window.__src; await img.decode();
-    const CORES = ['#E6C56B','#E0A56B','#8FBF9F','#7FA8C9','#C98A8A','#A99BC1'];
-    const HUB = '#F5F1E8';
+    const CORES = ${JSON.stringify(ICON_CORES)};
+    const HUB = ${JSON.stringify(ICON_HUB)};
     function render(N) {
       const c = document.createElement('canvas'); c.width = N; c.height = N;
       const x = c.getContext('2d');

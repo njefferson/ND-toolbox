@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { MANIFEST } from './src/styles/tokens.mjs';
 
 // Local-first PWA. No analytics, no third-party runtime. The service worker is
 // generated at build time (Workbox) purely for offline precaching.
@@ -20,6 +21,18 @@ export default defineConfig({
   },
   build: { target: 'es2020', sourcemap: true },
   plugins: [
+    // The theme-color meta's STARTING value, injected from the single source so
+    // it cannot drift from the palette. (The running app rewrites it per theme —
+    // see shell/services/settings.js; this is only what the first frame and any
+    // crawler see.)
+    {
+      name: 'nd-theme-color',
+      transformIndexHtml(html) {
+        return html.replace(
+          /(<meta name="theme-color" content=")[^"]*(")/,
+          `$1${MANIFEST.theme_color}$2`);
+      },
+    },
     VitePWA({
       // Opt-in updates: a new version is downloaded but NEVER applied until the
       // user taps "Update now". Combined with the in-app "Pause updates" toggle,
@@ -48,8 +61,11 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'any',
-        background_color: '#2E3440',
-        theme_color: '#2E3440',
+        // From src/styles/tokens.mjs, not typed here. These two shipped #2E3440
+        // — a colour that exists in no theme in this app — for the whole life of
+        // the manifest, because nothing connected them to the palette.
+        background_color: MANIFEST.background_color,
+        theme_color: MANIFEST.theme_color,
         categories: ['health', 'lifestyle', 'utilities'],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

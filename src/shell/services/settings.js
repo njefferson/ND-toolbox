@@ -1,5 +1,7 @@
 // Device-local settings. Stored in localStorage (small, synchronous, survives
 // reloads). Included in backups per the plan. App updates never clear this.
+import { PALETTES, resolvePaletteName } from '../../styles/tokens.mjs';
+
 const KEY = 'nd-toolbox:settings:v1';
 
 export const DEFAULT_SETTINGS = {
@@ -33,6 +35,22 @@ export function saveSettings(settings) {
   }
 }
 
+// The browser status bar / window chrome colour. index.html shipped a static
+// #2E3440 — a colour in no theme here — which left the bar wrong in every mode.
+// It follows the resolved palette instead, and keeps following it when the
+// system flips light/dark under data-theme="auto".
+let schemeQuery = null;
+function paintBrowserChrome(settings) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  if (!schemeQuery && window.matchMedia) {
+    schemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    schemeQuery.addEventListener('change', () => paintBrowserChrome(loadSettings()));
+  }
+  const name = resolvePaletteName(settings, !!schemeQuery?.matches);
+  meta.setAttribute('content', PALETTES[name].bg);
+}
+
 // Reflect settings onto the document root so CSS can respond.
 export function applySettings(settings) {
   const root = document.documentElement;
@@ -42,4 +60,5 @@ export function applySettings(settings) {
   root.dataset.motion = settings.reducedMotion ? 'reduced' : 'full';
   root.dataset.simple = settings.simpleMode ? 'on' : 'off';
   root.style.setProperty('--text-scale', String(settings.textScale));
+  paintBrowserChrome(settings);
 }
